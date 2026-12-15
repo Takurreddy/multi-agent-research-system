@@ -1,6 +1,13 @@
 import streamlit as st
 import time
 from agents import build_reader_agent, build_search_agent, writer_chain, critic_chain
+from pipeline import (
+    all_scrapes_failed,
+    format_citation_summary,
+    partial_report,
+    verify_citations,
+)
+from tools import get_scrape_ledger, get_scraped_urls, reset_scrape_ledger
 
 # ── Page config ──────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -407,6 +414,7 @@ if run_btn:
 if st.session_state.running and not st.session_state.done:
     results = {}
     topic_val = st.session_state.topic_input
+    reset_scrape_ledger()
 
     # ── Step 1: Search ──
     with st.spinner("🔍  Search Agent is working…"):
@@ -431,24 +439,47 @@ if st.session_state.running and not st.session_state.done:
         results["reader"] = rr["messages"][-1].content
         st.session_state.results = dict(results)
 
-    # ── Step 3: Writer ──
-    with st.spinner("✍️  Writer is drafting the report…"):
-        research_combined = (
-            f"SEARCH RESULTS:\n{results['search']}\n\n"
-            f"DETAILED SCRAPED CONTENT:\n{results['reader']}"
-        )
-        results["writer"] = writer_chain.invoke({
-            "topic": topic_val,
-            "research": research_combined
-        })
-        st.session_state.results = dict(results)
+    results["scrape_ledger"] = get_scrape_ledger()
+    results["scraped_urls"] = get_scraped_urls()
 
-    # ── Step 4: Critic ──
-    with st.spinner("🧐  Critic is reviewing the report…"):
-        results["critic"] = critic_chain.invoke({
-            "report": results["writer"]
-        })
+    if all_scrapes_failed(results["scrape_ledger"]):
+        # Partial report: no writer/critic, no invented citations (FR-004).
+        results["writer"] = partial_report(
+            topic_val, results["search"], results["scrape_ledger"]
+        )
+        results["citations"] = []
+        results["critic"] = (
+            "No critic review: scraping failed for every source, so there is "
+            "no sourced report to evaluate.\n\nUntraced claims:\n"
+            "- Everything in the search snippets is unverified."
+        )
         st.session_state.results = dict(results)
+    else:
+        # ── Step 3: Writer ──
+        with st.spinner("✍️  Writer is drafting the report…"):
+            research_combined = (
+                f"SEARCH RESULTS:\n{results['search']}\n\n"
+                f"DETAILED SCRAPED CONTENT:\n{results['reader']}"
+            )
+            results["writer"] = writer_chain.invoke({
+                "topic": topic_val,
+                "research": research_combined
+            })
+            results["citations"] = verify_citations(
+                results["writer"], results["scraped_urls"]
+            )
+            st.session_state.results = dict(results)
+
+        # ── Step 4: Critic ──
+        with st.spinner("🧐  Critic is reviewing the report…"):
+            verified_sources = "\n".join(
+                f"- {url}" for url in results["scraped_urls"]
+            ) or "(none — no source was successfully scraped)"
+            results["critic"] = critic_chain.invoke({
+                "report": results["writer"],
+                "verified_sources": verified_sources,
+            })
+            st.session_state.results = dict(results)
 
     st.session_state.running = False
     st.session_state.done = True
@@ -489,6 +520,21 @@ if r:
             file_name=f"research_report_{int(time.time())}.md",
             mime="text/markdown",
         )
+
+    # Citation verification badges
+    if "citations" in r:
+        st.markdown('<div class="section-heading">Sources</div>',
+                    unsafe_allow_html=True)
+        if r["citations"]:
+            for citation in r["citations"]:
+                badge = "✅ Verified" if citation["status"] == "verified" \
+                    else "⚠️ Unverified"
+                note = " (same domain as a scraped source, page itself not scraped)" \
+                    if citation.get("match") == "same_domain" else ""
+                st.markdown(f"- {badge}: [{citation['url']}]"
+                            f"({citation['url']}){note}")
+        else:
+            st.markdown(format_citation_summary(r["citations"]))
 
     # Critic feedback
     if "critic" in r:

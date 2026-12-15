@@ -14,7 +14,7 @@ This project solves this by orchestrating specialized AI agents and LLM chains i
 ## 2. Tech Stack
 - **Language**: Python 3.8+
 - **Agent Orchestration**: [LangChain](https://github.com/langchain-ai/langchain) / LangChain Core / LangChain Community
-- **LLM Provider**: Azure OpenAI Service via [langchain-openai](file:///home/krishna/internship%20projects/Multi-agent-research-system/requirements.txt) (enterprise-grade low latency, high context windows)
+- **LLM Provider**: Azure OpenAI Service via [langchain-openai](requirements.txt) (enterprise-grade low latency, high context windows)
 - **Web Search**: [Tavily Search API](https://tavily.com/)
 - **Scraping & Parsing**: BeautifulSoup4 (BS4), Requests, LXML
 - **Web UI**: Streamlit (featuring a custom glassmorphic dark-theme UI with progress state tracking)
@@ -39,10 +39,10 @@ graph TD
 ```
 
 ### Core Components
-1. **Search Agent**: Built using [build_search_agent()](file:///home/krishna/internship%20projects/Multi-agent-research-system/agents.py#L15) with the custom [web_search](file:///home/krishna/internship%20projects/Multi-agent-research-system/tools.py#L12) tool to gather structured snippets and URLs.
-2. **Reader Agent**: Built using [build_reader_agent()](file:///home/krishna/internship%20projects/Multi-agent-research-system/agents.py#L23) with the custom [scrape_url](file:///home/krishna/internship%20projects/Multi-agent-research-system/tools.py#L26) tool to extract readable text (excluding `<script>`, `<style>`, `<nav>`, `<footer/>` tags) limited to 3000 characters.
-3. **Writer Chain**: Defined as [writer_chain](file:///home/krishna/internship%20projects/Multi-agent-research-system/agents.py#L50). It compiles combined search results and scraped content into a professional, structured markdown document.
-4. **Critic Chain**: Defined as [critic_chain](file:///home/krishna/internship%20projects/Multi-agent-research-system/agents.py#L77). It evaluates the generated report on a scale of 0-10, highlights strengths, details areas to improve, and provides a final verdict.
+1. **Search Agent**: Built using [build_search_agent()](agents.py) with the custom [web_search](tools.py) tool to gather structured snippets and URLs.
+2. **Reader Agent**: Built using [build_reader_agent()](agents.py) with the custom [scrape_url](tools.py) tool to extract readable text (excluding `<script>`, `<style>`, `<nav>`, `<footer/>` tags) limited to 3000 characters.
+3. **Writer Chain**: Defined as [writer_chain](agents.py). It compiles combined search results and scraped content into a professional, structured markdown document.
+4. **Critic Chain**: Defined as [critic_chain](agents.py). It evaluates the generated report on a scale of 0-10, highlights strengths, details areas to improve, and provides a final verdict.
 
 ---
 
@@ -64,12 +64,20 @@ graph TD
   - Key Findings (at least 3 detailed sections)
   - Conclusion
   - Linked Sources (validated URLs)
-- **Critic Report**: Quality assessment showing numerical score, strengths, and critique points.
+- **Citation Verification**: Every URL cited in the report is checked against
+  the scrape ledger for that run and marked ✅ Verified (actually scraped) or
+  ⚠️ Unverified (not scraped; same-domain matches are noted). Shown in the
+  Streamlit UI and printed in CLI output. If scraping fails for every source,
+  the pipeline returns a partial report with the search snippets and an
+  explicit failure message instead of inventing citations.
+- **Critic Report**: Quality assessment showing numerical score, strengths,
+  critique points, and an "Untraced claims" section listing claims that do not
+  trace to a verified (scraped) source.
 
 ---
 
 ## 5. Workflow Execution
-The pipeline ([run_research_pipeline](file:///home/krishna/internship%20projects/Multi-agent-research-system/pipeline.py#L3)) operates as follows:
+The pipeline ([run_research_pipeline](pipeline.py)) operates as follows:
 
 1. **Query & Search**: The **Search Agent** executes `web_search` and outputs a collection of relevant URLs and text snippets.
 2. **Scraping**: The **Reader Agent** reviews the search payload, chooses the single most promising URL, fetches it via `scrape_url`, and formats clean textual context.
@@ -87,7 +95,7 @@ The pipeline ([run_research_pipeline](file:///home/krishna/internship%20projects
 
 1. **Clone & Navigate to Project Directory**:
    ```bash
-   cd "/home/krishna/internship projects/Multi-agent-research-system"
+   cd multi-agent-research-system
    ```
 
 2. **Initialize and Activate Virtual Environment**:
@@ -102,7 +110,7 @@ The pipeline ([run_research_pipeline](file:///home/krishna/internship%20projects
    ```
 
 4. **Configure Environment Variables**:
-   Create a [.env](file:///home/krishna/internship%20projects/Multi-agent-research-system/.env) file in the root directory (based on [.env.example](file:///home/krishna/internship%20projects/Multi-agent-research-system/.env.example)):
+   Create a [.env](.env) file in the root directory (based on [.env.example](.env.example)):
    ```env
    TAVILY_API_KEY=your_tavily_api_key_here
 
@@ -119,10 +127,10 @@ The pipeline ([run_research_pipeline](file:///home/krishna/internship%20projects
   ```bash
   python pipeline.py
   ```
-  *(Enter the topic when prompted by [pipeline.py](file:///home/krishna/internship%20projects/Multi-agent-research-system/pipeline.py#L72-L75))*
+  *(Enter the topic when prompted by [pipeline.py](pipeline.py))*
 
 - **Web UI Mode**: Launch the Streamlit application for an interactive dashboard:
   ```bash
   streamlit run app.py
   ```
-  *(Access the frontend in your browser at `http://localhost:8501` to use [app.py](file:///home/krishna/internship%20projects/Multi-agent-research-system/app.py))*
+  *(Access the frontend in your browser at `http://localhost:8501` to use [app.py](app.py))*

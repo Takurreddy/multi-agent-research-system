@@ -49,7 +49,10 @@ Structure the report as:
 - Introduction
 - Key Findings (minimum 3 well-explained points)
 - Conclusion
-- Sources (list all URLs found in the research)
+- Sources (list only URLs that appear in the research above, copied exactly)
+
+Never invent a source or URL. If a claim has no source in the research, say so
+instead of citing something that was not gathered.
 
 Be detailed, factual and professional."""),
 ])
@@ -65,6 +68,13 @@ critic_prompt = ChatPromptTemplate.from_messages([
 Report:
 {report}
 
+Verified sources (URLs actually scraped during this run):
+{verified_sources}
+
+A claim is traced only if a verified source above supports it. Claims backed
+only by other URLs, or by no URL, are untraced — list them separately instead
+of treating them as sourced.
+
 Respond in this exact format:
 
 Score: X/10
@@ -76,6 +86,9 @@ Strengths:
 Areas to Improve:
 - ...
 - ...
+
+Untraced claims:
+- ... (or "None" if every claim traces to a verified source)
 
 One line verdict:
 ..."""),
